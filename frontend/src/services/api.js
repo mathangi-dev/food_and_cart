@@ -18,7 +18,18 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const contentType = String(response.headers?.["content-type"] || "");
+    if (
+      contentType.includes("text/html") ||
+      (typeof response.data === "string" && response.data.trim().startsWith("<!doctype html"))
+    ) {
+      const err = new Error("Backend API is not connected on this host.");
+      err.code = "API_HTML_RESPONSE";
+      return Promise.reject(err);
+    }
+    return response;
+  },
   (error) => {
     if (error.response?.status === 401 && localStorage.getItem("zestcart_token")) {
       localStorage.removeItem("zestcart_token");
@@ -39,7 +50,12 @@ export const formatPrice = (value) => {
 export const getErrorMessage = (error, fallback = "Something went wrong. Please try again.") => {
   const data = error?.response?.data;
   if (!data) return error?.message || fallback;
-  if (typeof data === "string") return data;
+  if (typeof data === "string") {
+    if (data.trim().startsWith("<!doctype html") || data.trim().startsWith("<html")) {
+      return "Backend API is not connected. Set VITE_API_URL to your deployed Django server.";
+    }
+    return data;
+  }
   if (data.detail) return data.detail;
   const firstKey = Object.keys(data)[0];
   if (firstKey) {
